@@ -8,14 +8,18 @@
   const file = (p) => again(async () => { const r = await fetch('assets/' + p); if (!r.ok) throw Object.assign(new Error(p + ' ' + r.status), { gone: r.status < 500 && r.status !== 429 }); return r; }), json = (p) => file(p).then((r) => r.json()), bytes = (p) => file(p).then((r) => r.arrayBuffer()), image = (p) => again(async () => { const im = new Image(); im.src = 'assets/' + p; await im.decode(); return im; });
 
   // ---------- загрузка ----------
+  // всё тяжёлое качается сразу, а не по очереди: загрузчики комнаты и слона забирают начатое через AHEAD, повтор после сбоя идёт обычным fetch
+  const HEAVY = ['room.json', 'room_vol.bin', 'room_env.webp', 'room.bin', 'room_lm_a.webp', 'room_lm_b.webp', 'elephant.glb', ...['rt_a', 'rt_n', 'props_a', 'props_n', 'parquet_a', 'parquet_n', 'rug_a', 'weave_n', 'view_n', 'view_s', 'crumbs'].map((n) => `tex/${n}.webp`)];
+  function ahead() { const P = new Map(); window.AHEAD = (p) => { const q = P.get(p); P.delete(p); return q || fetch(p); }; for (const f of HEAVY) { const q = fetch('assets/' + f); q.catch(() => { /* повторит загрузчик */ }); P.set('assets/' + f, q); } }
   async function boot() {
+    ahead();
     let done = 0, all = 0; const tr = (p) => { all++; return p.then((v) => { done++; if (UI) UI.load(done / all * 0.9); return v; }); };
     const svc = await json('svc.json'); D = { svc }; UI = window.makeUI({ N: 1, fused: 0, items: 0, coins: 0, itemsAll: 1, hands: [], ele: { cd: 9, on: false }, up: {}, svcDone: [], restAll: 1 }, D, act); A = window.makeAudio(glog); (async () => { while (A.prep(10)) await new Promise((r) => setTimeout(r, 4)); })();
     const [meta, layout, ground, bin, pile, ...skins] = await Promise.all([tr(json('crockery.json')), tr(json('layout.json')), tr(bytes('ground.bin')), tr(bytes('crockery.bin')), tr(bytes('pile.bin')), ...Array.from({ length: 12 }, (_, k) => tr(image(`svc_${String(k).padStart(2, '0')}.webp`))), tr(document.fonts.load('40px Yeseva', 'Слон'))]); skins.length = 12;
     Object.assign(D, { meta, layout, bin, skins, shapes: meta.shapes, ground: new Uint16Array(ground), mesh: { pos: new Float32Array(bin, 0, meta.verts * 3), idx: new Uint16Array(bin, meta.verts * 24, meta.index) }, pile: new Float32Array(pile) }); save = store.get(); const s = save && save.snap && save.snap.n ? save.snap : null; runs = (save && save.runs) || 0; W = makeWorld(D, { seed: 1, save: s }); Object.assign(W.cam, { x: layout.walk.start[0], z: layout.walk.start[1], yaw: 0 });      // титул всегда смотрит на слона
     if (!document.createElement('canvas').getContext('webgl2')) throw new Error('нужен WebGL 2');
     const rn = window.makeRenderer(THREE, canvas); await tr(window.LIGHT.load(THREE, rn)); G = window.makeGfx(THREE, rn, W, D); ROOM = window.makeRoom(THREE, rn, G.U); if (ROOM.ready) await tr(ROOM.ready); G.scene.add(ROOM.group);
-    if (window.makeSlon) { SL = window.makeSlon(THREE, G, A); await tr(SL.load('assets/elephant.glb')); SL.place(layout.elephant.p); }
+    if (window.makeSlon) { SL = window.makeSlon(THREE, G, A); await tr(again(() => SL.load('assets/elephant.glb'))); SL.place(layout.elephant.p); }
     UI.world = W; act.tut = save && save.tut || 0; size(); lights(1); for (let k = 0; k < 3; k++) { tick(1 / 60); await new Promise((r) => requestAnimationFrame(r)); } G.warm([ROOM.group].concat(SL ? [SL.group] : [])); UI.load(1); mode = 'title'; UI.title(true); UI.ready(!!s && W.items > 0); glog('screen', { id: 'title' }); last = performance.now(); requestAnimationFrame(loop); hash(); document.title = 'Слон в посудной лавке'; window.POSUDNAYA_LAVKA.ready = true;
   }
   function size() { const w = innerWidth, h = innerHeight; setView(W, w / h, 84 / h); G.resize(w, h, Math.min(2, capR)); }

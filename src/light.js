@@ -50,7 +50,7 @@ float pileShade(vec3 p) {                              // тень кучи на
 vec3 tone(vec3 c) { c = max(c, 0.) * uExpo; c = c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14); return pow(clamp(c, 0., 1.), vec3(1. / 2.2)); }
 `;
 // ---------- загрузка ----------
-const get = async (p) => { for (let i = 1; ; i++) { try { const r = await fetch(LIGHT.base + p); if (!r.ok) throw Error(p + ' ' + r.status); return r; } catch (e) { if (i > 2) throw e; await new Promise((q) => setTimeout(q, 400 * i * i)); } } };
+const get = async (p) => { for (let i = 1; ; i++) { try { const r = await (window.AHEAD || fetch)(LIGHT.base + p); if (!r.ok) throw Error(p + ' ' + r.status); return r; } catch (e) { if (i > 2) throw e; await new Promise((q) => setTimeout(q, 400 * i * i)); } } };
 LIGHT.get = get;
 LIGHT.bitmap = async (p) => createImageBitmap(await (await get(p)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
 const half = (() => { const f = new Float32Array(1), u = new Uint32Array(f.buffer), B = new Uint16Array(512), S = new Uint8Array(512); for (let i = 0; i < 256; i++) { const e = i - 127; if (e < -24) { B[i] = 0; S[i] = 24; } else if (e < -14) { B[i] = 1024 >> (-e - 14); S[i] = -e - 1; } else if (e <= 15) { B[i] = (e + 15) << 10; S[i] = 13; } else { B[i] = 31744; S[i] = 24; } B[i + 256] = B[i] | 32768; S[i + 256] = S[i]; } return (v) => { f[0] = v; const x = u[0], e = x >>> 23; return B[e] + ((x & 8388607) >> S[e]); }; })();
